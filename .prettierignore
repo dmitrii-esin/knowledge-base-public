@@ -1,0 +1,5 @@
+# Vault markdown is governed by .agents/SOUL.md and .githooks/pre-commit
+# (check-verbatim-edits.py on preserve_structure/journal nodes, immutable sources/).
+sources/
+wiki/
+inbox/

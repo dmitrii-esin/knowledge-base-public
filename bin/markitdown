@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# markitdown at the version tested with this vault (bin/intake-tools.txt, D94).
+#   ./bin/markitdown --keep-data-uris file.pdf
+#   KB_MARKITDOWN_VERSION=latest ./bin/markitdown file.pdf   # try the newest release, no edit
+#   KB_MARKITDOWN_VERSION=0.1.8 ./bin/markitdown file.pdf    # try one version
+# To adopt a new version, follow the "Updating" steps at the top of bin/intake-tools.txt.
+set -euo pipefail
+
+PINS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/intake-tools.txt"
+VERSION="${KB_MARKITDOWN_VERSION:-$(awk '$1 == "markitdown" { print $2 }' "$PINS")}"
+if [ -z "$VERSION" ]; then
+    echo "bin/markitdown: no markitdown line in $PINS" >&2
+    exit 2
+fi
+if [ "$VERSION" = "latest" ]; then
+    exec uvx --from 'markitdown[all]' markitdown "$@"
+fi
+exec uvx --from "markitdown[all]==$VERSION" markitdown "$@"

@@ -1,0 +1,25 @@
+# Intake tools: the one list (D94). `./bin/intake-tools.sh check` compares each line with what is
+# installed; `./bin/kb check --full` runs that check.
+#
+# The version column is the version last TESTED with this vault, not a lock. A different installed
+# version is a warning, never a failure, so an upgrade never blocks you. Only markitdown runs at its
+# pinned version (through bin/markitdown), because its output feeds the converters' gates directly.
+#
+# Updating, any tool:
+#   1. Upgrade it (the install column), or for markitdown try the newest release with no edit:
+#      KB_MARKITDOWN_VERSION=latest ./bin/markitdown sample.pdf
+#   2. Convert one real sample and look at the output (tables, headings, images).
+#   3. ./bin/intake-tools.sh record   (writes the installed versions into this file)
+#   4. Commit this file.
+#
+# Columns: tool, tested version, required (yes = ingest stops without it), install hint.
+# Measured on the human's Mac (x86_64) on 2026-10-06.
+defuddle    0.19.4       yes  npm i -g defuddle
+markitdown  0.1.7        yes  uv (runs through bin/markitdown; uvx fetches the pinned version)
+uv          0.12.22      yes  curl -LsSf https://astral.sh/uv/install.sh | sh
+yt-dlp      2026.08.19   yes  uv tool install yt-dlp
+node        24.21.0      yes  nvm install 24 (yt-dlp's JavaScript runtime and defuddle's host)
+pandoc      3.12         no   brew install pandoc
+tesseract   5.5.3        no   brew install tesseract
+poppler     26.09.0      no   brew install poppler (pdftotext, pdfimages, pdftoppm)
+ffmpeg      9.0.2        no   brew install ffmpeg

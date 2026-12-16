@@ -1,0 +1,53 @@
+name: Smoke
+
+# D108: the smoke suite is the only proof that the commit gate works, and until 2026-10-04 only
+# a human ran it. It was red from 2026-09-30 (a57ebe0, then 7741ed5) for at least four days while CI,
+# `kb check`, and the doctor all reported green. It runs here whenever the forcing layer, the
+# contract it tests, or the eval set changes. Wiki-only pushes skip it.
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'bin/**'
+      - '.agents/tools/**'
+      - '.agents/eval/**'
+      - '.githooks/**'
+      - '.github/workflows/**'
+      - '.claude/settings.json'
+      - '.cursor/hooks.json'
+      - 'playbooks/**'
+      - 'AGENTS.md'
+      - '.agents/SOUL.md'
+      - '.agents/ARCHITECTURE.md'
+  pull_request:
+    branches: [ main, master ]
+    paths:
+      - 'bin/**'
+      - '.agents/tools/**'
+      - '.agents/eval/**'
+      - '.githooks/**'
+      - '.github/workflows/**'
+      - '.claude/settings.json'
+      - '.cursor/hooks.json'
+      - 'playbooks/**'
+      - 'AGENTS.md'
+      - '.agents/SOUL.md'
+      - '.agents/ARCHITECTURE.md'
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # the suite clones HEAD and reads tags (kb-version.sh)
+
+      - name: Install ripgrep (the suite requires it; ubuntu images may not ship it)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ripgrep
+
+      - name: Smoke suite (commit gate behaviour in a scratch clone)
+        run: ./bin/kb-smoke-test.sh
+
+      - name: Eval checker regression
+        run: ./bin/kb-smoke-eval.sh

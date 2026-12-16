@@ -1,0 +1,20 @@
+/* Hide repo tooling in Obsidian's file explorer, so it shows only the wiki.
+ * Mirrors userIgnoreFilters in .obsidian/app.json (which hides these from search, graph and
+ * link suggestions but not from the file explorer). Keep the two lists in sync.
+ * Dot folders (.agents/, .github/ ...) are already hidden by Obsidian. */
+
+.nav-folder:has(> .nav-folder-title[data-path="archive"]),
+.nav-folder:has(> .nav-folder-title[data-path="raw"]),
+.nav-folder:has(> .nav-folder-title[data-path="sources"]),
+.nav-folder:has(> .nav-folder-title[data-path="bin"]),
+.nav-folder:has(> .nav-folder-title[data-path="docs"]),
+.nav-folder:has(> .nav-folder-title[data-path="playbooks"]),
+.nav-folder:has(> .nav-folder-title[data-path="inbox"]),
+.nav-file:has(> .nav-file-title[data-path="AGENTS.md"]),
+.nav-file:has(> .nav-file-title[data-path="CLAUDE.md"]),
+.nav-file:has(> .nav-file-title[data-path="TODO.md"]),
+.nav-file:has(> .nav-file-title[data-path="CHANGELOG.md"]),
+.nav-file:has(> .nav-file-title[data-path="README.md"]),
+.nav-file:has(> .nav-file-title[data-path="VERSION"]) {
+  display: none;
+}

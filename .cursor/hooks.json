@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "hooks": {
+    "beforeShellExecution": [
+      {
+        "command": ".agents/tools/deny-skip-hooks.py --cursor",
+        "matcher": "\\bgit\\b",
+        "failClosed": true
+      }
+    ]
+  }
+}

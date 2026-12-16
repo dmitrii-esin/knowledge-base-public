@@ -1,0 +1,31 @@
+{
+  "legacyEditor": false,
+  "livePreview": true,
+  "promptDelete": false,
+  "showUnsupportedFiles": true,
+  "attachmentFolderPath": "wiki/assets",
+  "userIgnoreFilters": [
+    "archive/",
+    "raw/",
+    "sources/",
+    ".agents/",
+    ".claude/",
+    ".cursor/",
+    ".github/",
+    ".githooks/",
+    "bin/",
+    "docs/",
+    "playbooks/",
+    "inbox/",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "TODO.md",
+    "CHANGELOG.md",
+    "README.md",
+    "VERSION"
+  ],
+  "newLinkFormat": "relative",
+  "useMarkdownLinks": false,
+  "alwaysUpdateLinks": true,
+  "spellcheck": false
+}

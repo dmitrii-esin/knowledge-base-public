@@ -1,0 +1,33 @@
+{
+  // Foam / Cursor workspace: knowledge-graph view parity with Obsidian.
+  // foam.files.ignore drops schema, ops log, and root project md from
+  // the Foam graph. Keep wiki/ and sources/ so [[wikilinks]] and provenance resolve.
+  "foam.edit.linkReferenceDefinitions": "off",
+  "foam.openDailyNote.onStartup": false,
+  "foam.files.ignore": [
+    "**/.git/**/*",
+    "**/.agents/**/*",
+    "**/.claude/**/*",
+    "**/.cursor/**/*",
+    "**/.github/**/*",
+    "**/.githooks/**/*",
+    "**/.obsidian/**/*",
+    "**/node_modules/**/*",
+    "**/bin/**/*",
+    "**/docs/**/*",
+    "**/playbooks/**/*",
+    "**/raw/**/*",
+    "**/inbox/**/*",
+    "**/wiki/log.md",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "TODO.md",
+    "CHANGELOG.md",
+    "README.md",
+    "VERSION"
+  ],
+
+  // Built-in Markdown: open .md links into the editor (not only preview pane).
+  "markdown.preview.openMarkdownLinks": "inEditor",
+  "markdown.links.openLocation": "currentGroup"
+}

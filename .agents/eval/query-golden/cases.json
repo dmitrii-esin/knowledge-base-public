@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "notes": "Example questions against the example wiki of the public template. Claims are exact greppable substrings. Tooling only; not wiki knowledge. Replace with real questions once you have real nodes.",
+  "cases": [
+    {
+      "id": "q-001",
+      "question": "What is an atomic note?",
+      "expected_paths": [
+        "wiki/maps/example-topics-map.md",
+        "wiki/nodes/2026-1215-example-atomic-notes.md"
+      ],
+      "required_claims": [
+        "An atomic note holds exactly one idea",
+        "A note that covers two ideas is split into two notes."
+      ]
+    },
+    {
+      "id": "q-002",
+      "question": "How do I add a journal entry?",
+      "expected_paths": [
+        "wiki/maps/example-journal-map.md"
+      ],
+      "required_claims": [
+        "add the note at the end under a `## Entries YYYY-MM-DD` heading"
+      ]
+    }
+  ]
+}

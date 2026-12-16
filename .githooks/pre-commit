@@ -1,0 +1,280 @@
+#!/usr/bin/env bash
+# .githooks/pre-commit  (tracked; activate with: bin/install-hooks.sh)
+#
+# The ONE cross-tool forcing function. Git runs this on every commit regardless of which
+# AI tool (Claude, Grok, Antigravity, Gemini, Cursor, Codex) or human staged it — including
+# tools in auto-run / agent-driven mode. Markdown contracts cannot force compliance; this can.
+#
+# It blocks a commit that violates:
+#   INV-MOVE       : a consolidated capture left at inbox top level (the botched-move bug).
+#   INV-ATOMIC     : a consolidation commit bundling paths outside wiki/ sources/ inbox/ .
+#   INV-RECENT     : a commit that adds, edits, or deletes a wiki node or map refreshes
+#                    wiki/index.md ## Recently Added from the staged files first. The
+#                    consolidation checker still fails if that block is stale.
+#   INV-ASSET-LOC  : an image outside wiki/assets/ or sources/media/, or a source doc outside sources/.
+#   INV-ASSET-TYPE : a never-stored binary (video/audio/archive/executable/heic/tiff/bmp/psd).
+#   INV-ASSET-SIZE : a raster image over 2 MiB or a source document over 10 MiB (keeps .git lean; no LFS).
+#   CONV-*         : conversion corruption (pandoc attrs, dead media refs, anchors, escaped prose,
+#                    zero-width/non-breaking spaces, BOM) staged into a wiki/ node. Report-only in sources/inbox.
+#   SELF-*         : a wiki/ node depending on data outside the repo (an image hotlinked from a URL,
+#                    or an embed whose file is not on disk). Report-only in sources/inbox.
+#   VERBATIM                        preserve_structure bodies reworded on a direct edit (D40)
+#   JOURNAL-EMPTY / JOURNAL-ORPHAN  journal-map discovery (wiki/maps, playbooks, .agents, AGENTS.md)
+#   LINKS          : a dead [[wikilink]] or heading anchor in a staged wiki/ file (bin/check-links.py).
+#   MAP-DIAGRAM    : a staged wiki/maps/*-map.md hub without a fenced mermaid block.
+#   ADAPTERS       : adapter drift, or a command or loop index naming a playbook that does not
+#                    exist, when the contract, an adapter, a command, or a playbook is staged (D92).
+# Every checker judges the STAGED content (index), never unstaged files on disk (D70, D88).
+#
+# APPROVAL (D42), the terminal-token consent gate, was REMOVED on 2026-09-20 for autonomous
+# execution. Consent is gone; every shape class above is unchanged and still blocks.
+#
+# Bypassing with `git commit --no-verify` is a CONTRACT VIOLATION, not an escape hatch.
+# It is also now visible after the fact: this hook appends every tree it clears to
+# .kb-state/verified-trees, and .githooks/post-commit (which --no-verify does NOT skip)
+# reports and logs any commit whose tree is missing from that list.
+# Missing or non-executable checkers FAIL CLOSED (a removed guard must not silently disable protection).
+
+set -euo pipefail
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+CONS_CHECK="$REPO_ROOT/.agents/tools/check-consolidation-invariants.sh"
+ASSET_CHECK="$REPO_ROOT/.agents/tools/check-asset-invariants.sh"
+CONV_CHECK="$REPO_ROOT/.agents/tools/check-conversion-artifacts.sh"
+SELF_CHECK="$REPO_ROOT/.agents/tools/check-self-containment.sh"
+JOURNAL_CHECK="$REPO_ROOT/.agents/tools/check-journal-maps.sh"
+VERBATIM_CHECK="$REPO_ROOT/.agents/tools/check-verbatim-edits.py"
+
+BLOCKED=0
+
+require_checker() {
+    local path="$1" label="$2"
+    if [ ! -x "$path" ]; then
+        echo "" >&2
+        echo "pre-commit: BLOCKED. Required checker missing or not executable: $path ($label)." >&2
+        echo "  Restore the tracked script and chmod +x it. Do NOT commit with a disabled guard." >&2
+        BLOCKED=1
+        return 1
+    fi
+    return 0
+}
+
+# Generated stack. git blame dates journal paragraphs and git log dates other nodes.
+# The hook rewrites the staged block so a manual commit, a script, or an agent commit
+# cannot land with a paragraph added or deleted and the list left behind.
+RECENT_PATHS='^(wiki/nodes/.*\.md|wiki/maps/.*\.md|wiki/index\.md)$'
+if git diff --cached --name-only | grep -qE "$RECENT_PATHS"; then
+    if ! python3 "$REPO_ROOT/bin/kb-wiki.py" recent --stage; then
+        echo "" >&2
+        echo "pre-commit: BLOCKED. Could not refresh wiki/index.md ## Recently Added (INV-RECENT)." >&2
+        echo "  Fix: ./bin/kb-wiki.py recent --write && git add wiki/index.md" >&2
+        BLOCKED=1
+    fi
+fi
+
+if require_checker "$CONS_CHECK" "consolidation invariants"; then
+    if ! "$CONS_CHECK" --staged; then
+        echo "" >&2
+        echo "pre-commit: BLOCKED. Consolidation invariants failed (see above)." >&2
+        echo "  Fix: run bin/wiki-finalize-consolidation.sh, or split unrelated changes into a separate commit." >&2
+        BLOCKED=1
+    fi
+fi
+
+if require_checker "$ASSET_CHECK" "asset invariants"; then
+    if ! "$ASSET_CHECK" --staged; then
+        echo "" >&2
+        echo "pre-commit: BLOCKED. Asset invariants failed (see above)." >&2
+        echo "  Fix: move images to wiki/assets/ or sources/media/, keep source docs under sources/," >&2
+        echo "  optimize oversize images (bin/optimize-image.sh), or externalize a too-large/never-stored binary." >&2
+        BLOCKED=1
+    fi
+fi
+
+if require_checker "$CONV_CHECK" "conversion artifacts"; then
+    if ! "$CONV_CHECK" --staged; then
+        echo "" >&2
+        echo "pre-commit: BLOCKED. Conversion artifacts in a staged wiki/ node (see above)." >&2
+        echo "  Fix: repair the node text, or re-ingest the source cleanly. (sources/inbox findings are report-only.)" >&2
+        BLOCKED=1
+    fi
+fi
+
+if require_checker "$SELF_CHECK" "self-containment"; then
+    if ! "$SELF_CHECK" --staged; then
+        echo "" >&2
+        echo "pre-commit: BLOCKED. A staged wiki/ node depends on data outside the repo (see above)." >&2
+        echo "  Fix: extract the image into wiki/assets/ and embed the local path, or replace it with a" >&2
+        echo "  textual summary, a markdown table, or a Mermaid diagram. (sources/inbox findings are report-only.)" >&2
+        BLOCKED=1
+    fi
+fi
+
+# D40: .agents/SOUL.md:30 and .agents/SUBAGENT-POLICY.md:34 call check-verbatim-edits.py
+# mandatory before committing, but nothing ran it. It guards the loss that destroyed the
+# first vault: a verbatim body silently reworded. D59: journal-map nodes are living notes
+# and the checker SKIPs them; imported artifacts that are not on a journal map stay locked,
+# and so does a journal-map node tagged `third-party` at HEAD (D65).
+#
+# Scope. A DIRECT edit (wiki/ staged without inbox/) gets the strict rule: only added blank
+# lines, headings, and [[wikilink]] lines. A consolidation (inbox/ staged too) may APPEND body
+# text, so it runs --consolidate (D75): additions pass, a changed or deleted body line needs a
+# new sources/ snapshot the node cites. Until D75 a consolidation skipped the gate for EVERY
+# node. Deleted and renamed-away verbatim nodes run --deleted in both shapes: they may go only
+# with a wiki/log.md line naming them (supersede, never silently delete).
+# D48: only MODIFIED nodes reach the edit check; a new node has no body to preserve.
+# A node is locked when HEAD marks it verbatim, by the `preserve_structure: true` field or the
+# `preserve-structure` tag (the two marks anti-slop and the density floor accept), so dropping
+# the mark in the same commit does not unlock its body (D75). HEAD only (D112): a node unlocked
+# at HEAD may be rewritten freely, so locking on the staged copy only blocked adopting the lock.
+is_locked_at() {
+    git show "$1" 2>/dev/null | head -30 \
+        | grep -qE '^preserve_structure:[[:space:]]*true[[:space:]]*$|^tags:.*[[ ,]preserve-structure[],]'
+}
+STAGED_NOW="$(git diff --cached --name-only --diff-filter=AM)"
+STAGED_MOD="$(git diff --cached --name-only --no-renames --diff-filter=M -- 'wiki/nodes/*.md')"
+STAGED_DEL="$(git diff --cached --name-only --no-renames --diff-filter=D -- 'wiki/nodes/*.md')"
+VERBATIM_MODE=""
+if printf '%s\n' "$STAGED_NOW" | grep -qE '^inbox/'; then
+    VERBATIM_MODE="--consolidate"
+fi
+VERBATIM_FILES=""
+while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    if is_locked_at "HEAD:$f"; then
+        VERBATIM_FILES="$VERBATIM_FILES $f"
+    fi
+done <<EOF
+$STAGED_MOD
+EOF
+DELETED_FILES=""
+while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    if is_locked_at "HEAD:$f"; then
+        DELETED_FILES="$DELETED_FILES $f"
+    fi
+done <<EOF
+$STAGED_DEL
+EOF
+if [ -n "$VERBATIM_FILES$DELETED_FILES" ] && [ ! -f "$VERBATIM_CHECK" ]; then
+    echo "" >&2
+    echo "pre-commit: BLOCKED. Required checker missing: $VERBATIM_CHECK (verbatim fidelity)." >&2
+    BLOCKED=1
+else
+    if [ -n "$VERBATIM_FILES" ] && ! python3 "$VERBATIM_CHECK" --cached $VERBATIM_MODE $VERBATIM_FILES; then
+        echo "" >&2
+        echo "pre-commit: BLOCKED. A preserve_structure node's verbatim body changed (see above)." >&2
+        echo "  A direct edit may add only blank lines, headings, and [[wikilink]] lines. A consolidate" >&2
+        echo "  may also append body text; changing a line needs a new sources/ snapshot the node cites." >&2
+        echo "  Journal-map nodes are exempt (living notes) unless tagged third-party." >&2
+        BLOCKED=1
+    fi
+    if [ -n "$DELETED_FILES" ] && ! python3 "$VERBATIM_CHECK" --cached --deleted $DELETED_FILES; then
+        echo "" >&2
+        echo "pre-commit: BLOCKED. A verbatim node was deleted or renamed away silently (see above)." >&2
+        echo "  Supersede it, or name it in this commit's wiki/log.md line." >&2
+        BLOCKED=1
+    fi
+fi
+
+# TODO #18 / #44: loops discover the journal from `journal: true`; a staged map, node, or playbook
+# must not leave that set empty or put an `author: ai|other` node onto a journal map.
+if git diff --cached --name-only | grep -qE "^(wiki/|playbooks/|\.agents/|AGENTS\.md$)"; then
+    if require_checker "$JOURNAL_CHECK" "journal-map discovery"; then
+        if ! "$JOURNAL_CHECK" --staged; then
+            echo "" >&2
+            echo "pre-commit: BLOCKED. The journal-map set is empty or reaches no nodes (see above)." >&2
+            echo "  Fix: add 'journal: true' to the frontmatter of each map that belongs to the journal." >&2
+            BLOCKED=1
+        fi
+    fi
+fi
+
+# D92: until 2026-10-04 this ran only when AGENTS.md was staged, so a hand edit to an adapter
+# and a playbook rename that orphaned four entry points (a395c1e) both passed the hook.
+# The check reads tracked files on disk; a partial staging of these paths is rare enough
+# that the working-tree read is accepted here (CI re-runs it on every push).
+ADAPTER_PATHS='^(AGENTS\.md|CLAUDE\.md|README\.md|bin/sync-ai-adapters\.sh|\.cursor/|\.claude/commands/|\.github/copilot-instructions\.md|\.agents/rules/|\.agents/ARCHITECTURE\.md|playbooks/)'
+if git diff --cached --name-only | grep -qE "$ADAPTER_PATHS"; then
+    echo "pre-commit: contract, adapter, command, or playbook staged. Checking adapters and playbook pointers..." >&2
+    if ! "$REPO_ROOT/bin/sync-ai-adapters.sh" check >&2; then
+        echo "" >&2
+        echo "pre-commit: BLOCKED. Adapters drifted or a playbook pointer is broken (see above)." >&2
+        echo "  Fix: run ./bin/sync-ai-adapters.sh generate for adapter drift; fix the named path for a pointer." >&2
+        BLOCKED=1
+    fi
+fi
+
+LINK_CHECK="$REPO_ROOT/bin/check-links.py"
+if git diff --cached --name-only | grep -q "^wiki/"; then
+    if [ ! -x "$LINK_CHECK" ] && [ ! -f "$LINK_CHECK" ]; then
+        echo "" >&2
+        echo "pre-commit: BLOCKED. Required checker missing: $LINK_CHECK (wikilink resolution)." >&2
+        BLOCKED=1
+    elif ! python3 "$LINK_CHECK" --staged; then
+        echo "" >&2
+        echo "pre-commit: BLOCKED. Broken wikilinks in wiki/ (see above)." >&2
+        echo "  Fix: repair or remove the dead [[wikilink]] targets before committing." >&2
+        BLOCKED=1
+    fi
+    # Every staged map hub must carry a Mermaid diagram (AGENTS.md: Maps shard by domain).
+    while IFS= read -r map; do
+        [ -n "$map" ] || continue
+        staged_map="$(git show ":$map")"
+        if ! grep -q '^```mermaid' <<<"$staged_map"; then
+            echo "" >&2
+            echo "pre-commit: BLOCKED. Map hub without a Mermaid diagram: $map" >&2
+            echo "  Fix: add a fenced mermaid block showing how the domain fits together." >&2
+            BLOCKED=1
+        fi
+    done < <(git diff --cached --name-only --diff-filter=ACMR | grep -E '^wiki/maps/[^/]+-map\.md$' || true)
+    # Every staged knowledge node must carry a valid author: enum (#44).
+    while IFS= read -r node; do
+        [ -n "$node" ] || continue
+        staged_author="$(git show ":$node" | awk '
+            NR == 1 && /^---[[:space:]]*$/ { fm = 1; next }
+            fm && /^---[[:space:]]*$/ { fm = 0; next }
+            fm && !done && /^author:[[:space:]]*/ {
+                sub(/^author:[[:space:]]*/, "", $0)
+                sub(/[[:space:]]+$/, "", $0)
+                gsub(/^["'\'']|["'\'']$/, "", $0)
+                print
+                done = 1
+            }
+        ')"
+        if ! printf '%s' "$staged_author" | grep -Eq '^(me|me-rewrite|ai|other)$'; then
+            echo "" >&2
+            echo "pre-commit: BLOCKED. Missing or invalid 'author:' in staged node: $node (got '${staged_author:-<missing>}')" >&2
+            echo "  Fix: set 'author: me | me-rewrite | ai | other' in the node frontmatter." >&2
+            BLOCKED=1
+        fi
+    done < <(git diff --cached --name-only --diff-filter=ACMR | grep -E '^wiki/nodes/[^/]+\.md$' || true)
+fi
+
+# ---------------------------------------------------------------------------
+# APPROVAL gate (D42) was removed on 2026-09-20 for autonomous execution.
+# What replaced it is not a gate but a witness: record the tree this run verified, so
+# .githooks/post-commit can tell afterwards whether a commit went through these checks
+# or around them with --no-verify. Git skips pre-commit on --no-verify; it does not skip
+# post-commit. That asymmetry is the only cross-tool detection this repo can have, since
+# every other deny rule (.claude/settings.json) binds one tool.
+# ---------------------------------------------------------------------------
+
+if [ "$BLOCKED" -ne 0 ]; then
+    echo "  Do NOT use --no-verify to bypass; that violates the AGENTS.md contract." >&2
+    exit 1
+fi
+
+# Witness line. Never fail the commit over bookkeeping: the checks already passed.
+{
+    VERIFIED_DIR="$REPO_ROOT/.kb-state"
+    VERIFIED_LOG="$VERIFIED_DIR/verified-trees"
+    mkdir -p "$VERIFIED_DIR"
+    git write-tree >> "$VERIFIED_LOG"
+    # Keep it small; 50 trees is far more than any amend/retry sequence needs.
+    if [ "$(wc -l < "$VERIFIED_LOG" | tr -d ' ')" -gt 50 ]; then
+        tail -50 "$VERIFIED_LOG" > "$VERIFIED_LOG.tmp" && mv "$VERIFIED_LOG.tmp" "$VERIFIED_LOG"
+    fi
+} 2>/dev/null || true
+
+exit 0

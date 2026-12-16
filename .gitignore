@@ -1,0 +1,104 @@
+# --- Time-Antifragile Knowledge Base ---
+# git is the ONLY source of truth for this vault: history, rollback, atomic
+# commits. The phone reads a read-only git clone that its sync script resets to
+# origin (docs/obsidian-vault-setup.md); the vault has no cloud integration.
+#
+# CRITICAL: never let a cloud client sync the .git/ directory. Two machines
+#   syncing .git/ object files byte-for-byte will corrupt the repository. Keep
+#   every clone outside any synced folder.
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+*.swp
+*~
+# Track shared Foam/Cursor workspace settings (graph ignore parity with Obsidian);
+# ignore any other local VS Code/Cursor state under .vscode/.
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+.obsidian/workspace*
+.trash/
+
+raw/
+.kb-state/
+
+# F9: the CodeMie CLI drops telemetry JSON into docs/codemie/analytics/. docs/ is for
+# protocols and proposals, not tool output. Ignore the folder rather than clean it up
+# by hand every time the CLI runs.
+docs/codemie/
+
+# Secrets / local credentials (none should live in this repo; belt-and-suspenders).
+.env
+.env.*
+credentials.json
+*.pem
+# CodeMie never runs on this vault (human, 2026-09-26): IDENTITY.md loads into every session and
+# would leave the machine through a corporate gateway. Its config was removed; ignore any it recreates.
+.codemie/
+
+# Never vault content. crystallize stages only `.agents/memory/` and `wiki/log.md`
+# (playbooks/wiki-crystallize.md step 2). Keep npm trees out anyway so .git stays lean (C1/C4).
+node_modules/
+
+# Text-first vault (C1; refines decision D1, docs/project-history/17-simplification-de-drive.md,
+# kept at tag archive/project-history-2026-08-23).
+# Knowledge is ALWAYS extracted to .md (greppable — the No-RAG discovery layer). On top of that:
+#   - Images (png/jpg/jpeg/webp/gif/svg) are allowed ONLY in wiki/assets/ (curated) and
+#     sources/media/ (provenance). Blocked everywhere else as a safety net.
+#   - Source-original documents (pdf/docx/pptx/xlsx/csv/epub) are RETAINED as provenance and are
+#     NOT ignored; the pre-commit hook confines them to sources/ and caps size (10 MiB).
+#   - Never-stored binaries (video/audio/archives/executables + non-durable image formats
+#     heic/tiff/bmp/psd) are blocked repo-wide: extract A/V to a transcript; convert other
+#     image formats to png/jpg at ingest (bin/optimize-image.sh).
+# Location + size are enforced HARD by .agents/tools/check-asset-invariants.sh (the pre-commit
+# hook); the patterns here are belt-and-suspenders. Plain git blobs only — NEVER git-LFS (C1/C4).
+
+# Images: block, then re-include the asset dirs only (order matters; A/V block below wins).
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.svg
+!/wiki/assets/**
+!/sources/media/**
+
+# Never-stored binaries: blocked repo-wide (declared AFTER the image re-includes so they win
+# even inside an asset dir). Source documents (pdf/docx/pptx/xlsx/csv/epub) are deliberately
+# NOT listed here — the hook governs their location and size.
+*.heic
+*.tiff
+*.tif
+*.bmp
+*.psd
+*.ai
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.webm
+*.mp3
+*.m4a
+*.wav
+*.flac
+*.aac
+*.ogg
+*.zip
+*.tar
+*.gz
+*.tgz
+*.bz2
+*.7z
+*.rar
+*.dmg
+*.iso
+*.exe
+*.dll
+
+# Obsidian sync/plugin metadata (transient, contains file SHAs and sync state)
+.obsidian/github-sync-metadata.json
+
+# Python bytecode from py_compile or an import of a bin/ or .agents/tools/ script (D87)
+__pycache__/
+*.pyc

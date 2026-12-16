@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# .githooks/post-commit  (tracked; activated by bin/install-hooks.sh via core.hooksPath)
+#
+# No approval gate since 2026-09-20: nothing consumes a token. The one `rm` below only
+# tidies a marker the retired review prompt (`bin/kb-approve.sh`, removed in #33) may have left.
+#
+# Measured 2026-09-19: the pre-commit `git write-tree` and the post-commit
+# `git rev-parse HEAD^{tree}` are the same hash, including under `--amend`.
+#
+# Since 2026-09-21 (decision D-e) this hook reports a pre-commit BYPASS. `--no-verify`
+# skips pre-commit and commit-msg; it does not skip post-commit. So if the tree just
+# committed is not in the witness list that pre-commit appends to on success, these
+# checks did not run for it. This cannot block anything — the commit exists — but it
+# leaves a visible, dated record, which is exactly what the approval token used to be
+# and is the only `--no-verify` detection that binds every tool, not just Claude Code.
+#
+# Never fail: the commit has already happened. No `set -e`.
+
+set -uo pipefail
+
+REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+[ -n "$REPO_ROOT" ] || exit 0
+TREE="$(git rev-parse 'HEAD^{tree}' 2>/dev/null || true)"
+[ -n "$TREE" ] || exit 0
+rm -f "$REPO_ROOT/.kb-state/approvals/$TREE"
+
+VERIFIED_LOG="$REPO_ROOT/.kb-state/verified-trees"
+# No witness file at all = pre-commit has never run in this clone (fresh clone, hooks
+# just installed). Stay quiet rather than cry wolf on the first commit.
+[ -f "$VERIFIED_LOG" ] || exit 0
+# A merge, cherry-pick or revert creates a commit without running pre-commit. Skip the
+# merge case outright; the other two are rare here and only produce a warning.
+NPARENT="$(git rev-list --parents -n 1 HEAD 2>/dev/null | wc -w | tr -d ' ')"
+[ "${NPARENT:-0}" -le 2 ] || exit 0
+
+if ! grep -qxF "$TREE" "$VERIFIED_LOG" 2>/dev/null; then
+    SHA="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+    STAMP="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    echo ""
+    echo "post-commit: CONTRACT VIOLATION — $SHA was committed without the pre-commit checks."
+    echo "  The tree $TREE is not in .kb-state/verified-trees, so INV-*, SELF-*, CONV-*,"
+    echo "  VERBATIM, JOURNAL-* and the link check did NOT run. --no-verify is a contract"
+    echo "  violation (AGENTS.md, 'The hook is the forcing layer'), not an escape hatch."
+    echo "  Fix: git reset --soft HEAD~1 and commit again without --no-verify."
+    echo "  (A cherry-pick or revert also lands here; git runs no pre-commit for those.)"
+    printf '%s\t%s\t%s\n' "$STAMP" "$SHA" "$TREE" >> "$REPO_ROOT/.kb-state/bypass.log" 2>/dev/null || true
+fi
+exit 0

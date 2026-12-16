@@ -1,0 +1,22 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # tags too, so `schema version` can match VERSION to its tag (D58)
+
+      # D91: fail closed. D76: commits from the phone or the GitHub web editor run no hooks, so
+      # CI is their only net; kb check runs every checker the hook would, plus the link and
+      # adapter checks (#33: one step).
+      - name: Run wiki checks
+        run: bin/kb check
